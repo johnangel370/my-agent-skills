@@ -1,4 +1,4 @@
-# agent-skills
+# my-agent-skills
 
 個人維護的 AI agent skills，採用 [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) 的 `SKILL.md` 格式。Claude（Claude.ai / Claude Code），以及其他讀得懂 SKILL.md 的 agent 都能使用。
 
@@ -14,21 +14,21 @@
 
 ```bash
 # 安裝到目前專案的 .claude/skills
-npx -y skills add <your-github-username>/agent-skills --skill pytest-bdd --agent claude-code
+npx -y skills add johnangel370/my-agent-skills --skill pytest-bdd --agent claude-code
 ```
 
 ### 手動安裝到 Claude Code
 
 ```bash
-git clone --depth 1 https://github.com/<your-github-username>/agent-skills.git /tmp/agent-skills
+git clone --depth 1 https://github.com/johnangel370/my-agent-skills.git /tmp/my-agent-skills
 
 # 個人層級（所有專案都能用）
 mkdir -p ~/.claude/skills
-cp -r /tmp/agent-skills/skills/pytest-bdd ~/.claude/skills/
+cp -r /tmp/my-agent-skills/skills/pytest-bdd ~/.claude/skills/
 
 # 或專案層級
 mkdir -p .claude/skills
-cp -r /tmp/agent-skills/skills/pytest-bdd .claude/skills/
+cp -r /tmp/my-agent-skills/skills/pytest-bdd .claude/skills/
 ```
 
 ### Claude.ai
