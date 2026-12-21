@@ -1,0 +1,24 @@
+name: examples
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 1 * * 1"   # 每週一跑一次，抓 pytest-bdd 新版造成的不相容
+
+jobs:
+  pytest-bdd-cart:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: examples/pytest-bdd-cart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install pytest pytest-bdd
+      - run: pytest -q
