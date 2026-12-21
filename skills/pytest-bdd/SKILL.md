@@ -9,12 +9,50 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 
 流程分三段：**Discovery → Formulation → Automation**。依任務需要從對應階段開始，已經完成的階段不要重做。
 
+## 三個階段總覽
+
+| 階段 | 目的 | 輸入 | 產出 | 進入下一段的條件 |
+|---|---|---|---|---|
+| **一、Discovery** | 在寫任何東西之前，先把「系統該怎麼表現」講清楚，找出規則、範例與還沒想到的情況 | 需求描述、issue、spec、口頭說明 | **Example Map**：規則 → 範例 → 未決問題 | 使用者確認規則與範例，未決問題都有答案（或明確延後） |
+| **二、Formulation** | 把確認過的範例寫成業務人員也看得懂、又能被機器執行的規格 | Example Map | `tests/features/*.feature` | 使用者確認 `.feature` 內容 |
+| **三、Automation** | 讓規格真的會跑，並用它驅動出實作；每個 Scenario 一輪紅 → 綠 → 重構 | `.feature` | step definitions + 產品程式碼，全部測試通過 | 「完成前檢查」全部打勾 |
+
+為什麼要分段：Discovery 防止**做錯東西**，Formulation 讓需求變成**可驗收的共同語言**，Automation 確保**做對而且有證據**。跳過前兩段直接寫程式，`.feature` 就淪為事後補的文件。
+
+## 如何使用
+
+### 決定從哪個階段開始
+
+| 手上有什麼 | 從哪裡開始 |
+|---|---|
+| 只有一句模糊的需求或想法 | 階段一 Discovery |
+| 已有明確的驗收條件（spec、Given/When/Then、issue 裡的 AC） | 階段二 Formulation，先快速對一次規則有沒有漏 |
+| 已有使用者確認過的 `.feature` 檔 | 階段三 Automation |
+| 既有程式碼要補 BDD 覆蓋 | 階段一（從現有行為歸納規則）→ 二 → 三，紅燈階段改成「暫時改壞實作或斷言，確認測試抓得到」 |
+
+開始時，用一句話告訴使用者從哪個階段開始、為什麼。
+
+### 使用者可以這樣下指令
+
+- `用 BDD 做「滿千打九折」功能` → 從 Discovery 開始
+- `這是驗收條件，幫我寫成 feature 檔：…` → 從 Formulation 開始
+- `tests/features/login.feature 已經確認了，開始實作` → 從 Automation 開始
+- `只做到 Formulation 就好` → 產出 `.feature` 後停下，不寫實作
+- `用 BDD 驗收這台主機的 SSH 設定` → 黑箱驗收（見後段），被測對象是主機而不是程式碼
+
+### 每段結束都要停下來確認
+
+階段一、二結束時，**把產出（Example Map／`.feature`）給使用者看，等確認後才進下一段**。使用者明確說「不用確認、直接做完」時才連續執行，並在最後一起回報各階段的產出。
+
 ## 何時用 / 不用
 
 - **用**：使用者看得到的行為、驗收條件、API 契約、CLI 行為、主機或基礎設施的預期狀態（DevOps 驗收）。
 - **不用**：內部演算法、純函式、私有 helper。這些直接寫一般 pytest（交給 `superpowers:test-driven-development`）。Gherkin 不是用來包 unit test 的。
 
 ## 階段一：Discovery（釐清行為）
+
+**目的**：在寫任何情境或程式之前，先對齊「系統該怎麼表現」。這一段最便宜，錯誤在這裡發現的成本最低。
+**產出**：Example Map（規則、範例、未決問題）。
 
 動手寫情境前，先確認：
 
@@ -26,7 +64,30 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 
 專案若有 `GLOSSARY.md` 或領域用語文件，先讀，讓情境用詞與領域語言一致。
 
+產出格式（給使用者確認用）：
+
+```markdown
+## Example Map：滿額折扣
+
+### 規則 1：滿 1000 元打九折
+- 範例：999 元 → 付 999 元（未達門檻）
+- 範例：1000 元 → 付 900 元（剛好達標）
+- 範例：1500 元 → 付 1350 元
+
+### 規則 2：折扣後金額無條件捨去
+- 範例：1001 元 → 付 900 元（900.9 捨去）
+
+### 未決問題
+- ❓ 折扣是否和優惠碼併用？
+- ❓ 運費算不算在門檻內？
+```
+
+紅卡（未決問題）太多，代表需求還沒成熟，先跟使用者釐清，不要硬進下一段。
+
 ## 階段二：Formulation（寫 .feature）
+
+**目的**：把確認過的範例，寫成同時給人看（業務可讀）和給機器跑（可執行）的規格。`.feature` 是需求方與開發者之間的共同語言，也是之後的活文件。
+**產出**：`tests/features/*.feature`。原則上 Example Map 的一條規則對應一個 `Rule:`，一個範例對應一個 Scenario 或 Examples 表格的一列。
 
 ### 目錄慣例
 
@@ -83,6 +144,10 @@ Feature: 購物車折扣
 **寫完 .feature 後，把情境給使用者確認，再進入 Automation。** 情境就是驗收規格，方向錯了後面全錯。
 
 ## 階段三：Automation（紅綠循環）
+
+**目的**：讓 `.feature` 真的會執行，並由它驅動出最小、正確的實作。紅燈證明測試抓得到問題，綠燈證明行為已實作，重構讓程式碼保持乾淨。
+**產出**：step definitions、產品程式碼，以及實際執行過的測試結果。
+**節奏**：一個 Scenario 走完「綁定 → 紅 → 綠 → 重構」再換下一個，不要一次寫完所有 step 和實作。
 
 遵循 `superpowers:test-driven-development` 的鐵律：**沒看過測試失敗，就不准寫產品程式碼。** 每次只推進一個 Scenario。
 
