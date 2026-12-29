@@ -1,6 +1,6 @@
 ---
 name: "pytest-bdd"
-description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, step definitions, red-green loop. Use for BDD, Gherkin, Given/When/Then, feature files, acceptance tests, pytest-bdd."
+description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, step definitions, red-green loop. Use for BDD, Gherkin, Given/When/Then, feature files, acceptance tests, pytest-bdd. Not for plain unit tests of internal algorithms, pure functions or private helpers."
 ---
 
 # pytest-bdd 行為驅動開發
@@ -47,7 +47,7 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 ## 何時用 / 不用
 
 - **用**：使用者看得到的行為、驗收條件、API 契約、CLI 行為、主機或基礎設施的預期狀態（DevOps 驗收）。
-- **不用**：內部演算法、純函式、私有 helper。這些直接寫一般 pytest（交給 `superpowers:test-driven-development`）。Gherkin 不是用來包 unit test 的。
+- **不用**：內部演算法、純函式、私有 helper。這些直接寫一般 pytest（有安裝 `superpowers:test-driven-development` 就交給它）。Gherkin 不是用來包 unit test 的。
 
 ## 階段一：Discovery（釐清行為）
 
@@ -58,9 +58,9 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 
 1. **規則（Rules）**：這個功能有哪幾條業務規則？
 2. **範例（Examples）**：每條規則至少一個正常例、一個邊界例、一個錯誤例。
-3. **未決問題（Questions）**：有不清楚的地方就用 AskUserQuestion 問，**不要自己假設**。
+3. **未決問題（Questions）**：有不清楚的地方就問使用者（有 AskUserQuestion 工具就用它），**不要自己假設**。
 
-需求很模糊時，先用 `superpowers:brainstorming`；需要正式 spec 時，可用 `product-management:write-spec` 產出 Given/When/Then 驗收條件，再進入下一段。
+需求很模糊時，直接用下面的 Example Map 列出規則草案與未決問題來提問。有安裝 `superpowers:brainstorming` 可以先用它發想；需要正式 spec 且有安裝 `product-management:write-spec` 時，可用它產出 Given/When/Then 驗收條件。這些都是輔助，沒有也能完成本階段。
 
 專案若有 `GLOSSARY.md` 或領域用語文件，先讀，讓情境用詞與領域語言一致。
 
@@ -149,7 +149,17 @@ Feature: 購物車折扣
 **產出**：step definitions、產品程式碼，以及實際執行過的測試結果。
 **節奏**：一個 Scenario 走完「綁定 → 紅 → 綠 → 重構」再換下一個，不要一次寫完所有 step 和實作。
 
-遵循 `superpowers:test-driven-development` 的鐵律：**沒看過測試失敗，就不准寫產品程式碼。** 每次只推進一個 Scenario。
+鐵律：**沒看過測試失敗，就不准寫產品程式碼。** 沒看過它失敗，就不知道它是否真的測得到東西。每次只推進一個 Scenario。
+
+### 與 superpowers:test-driven-development 的關係
+
+本節已包含完整的紅綠循環，沒有安裝 superpowers 也能執行。若已安裝，可以搭配使用；規則衝突時，以本 skill 為準：
+
+- **循環的單位是一個 Scenario**。`scenarios()` 會一次綁定全部情境，用 `pytest -k "情境名稱的一部分"` 逐一推進，其他還沒做的情境先不管。
+- **範例一開始就通過時**，先確認它描述的是既有行為（例如「未達門檻不打折」），再暫時改壞實作，確認測試會失敗後還原。不要為了製造紅燈而改 `.feature`。
+- **為既有程式或主機補驗收時**，沒有新的實作可以驅動。在副本上改壞實作或設定，確認測試抓得到；不要動到正式主機的設定。
+- **完成標準是每個 Scenario 都通過**，不要求每個函式都有自己的測試。內部邏輯複雜時，才另外補 unit test。
+- **規則或範例未經使用者確認前，不進入紅綠循環**，除非使用者說不用確認。
 
 ### 1. 綁定 feature
 
@@ -229,24 +239,56 @@ step definitions 一定是 Python，但被測系統可以是任何語言。透�
 | 網頁 UI | `playwright`（pytest-playwright 的 `page` fixture 可直接注入 step） |
 | CLI 工具 | `subprocess.run(..., capture_output=True)`，驗 stdout 與 exit code |
 | 資料庫 | 直接連線查詢結果 |
-| 主機 / 基礎設施 | `pytest-testinfra` 的 `host` fixture（服務狀態、檔案內容、port、套件版本） |
+| 主機 / 基礎設施 | `pytest-testinfra` 的 host 物件（服務狀態、檔案內容、port、套件版本），`host` fixture 要自己定義，見下方 |
 
 基礎設施範例：
 
 ```gherkin
 Feature: SSH 強化
-  Scenario: root 不能以密碼登入
+  Scenario Outline: 不論來源，root 都不能登入，也不能用密碼
     Given 一台已套用 SSH 強化設定的主機
+    When 查詢 "<user>" 從 "<addr>" 連線時的生效設定
     Then sshd 設定 PermitRootLogin 應為 no
     And sshd 設定 PasswordAuthentication 應為 no
+
+    Examples:
+      | user  | addr         |
+      | root  | 203.0.113.10 |
+      | root  | 10.20.0.5    |
+      | alice | 10.20.0.5    |
+```
+
+testinfra 內建的 `host` fixture 靠 pytest 參數化產生，由 step 動態取用時會出現 `'SubRequest' object has no attribute 'param'`，所以在 `conftest.py` 自己定義一個：
+
+```python
+# tests/step_defs/conftest.py
+import os
+import pytest
+import testinfra
+
+@pytest.fixture
+def host():
+    # 例：TARGET_HOST=ssh://admin@bastion；預設驗收本機
+    return testinfra.get_host(os.environ.get("TARGET_HOST", "local://"))
 ```
 
 ```python
+@given("一台已套用 SSH 強化設定的主機")
+def hardened_host(host):
+    assert host.package("openssh-server").is_installed
+
+@when(parsers.parse('查詢 "{user}" 從 "{addr}" 連線時的生效設定'), target_fixture="sshd")
+def effective_sshd_config(host, user, addr):
+    # -C 才會套用符合條件的 Match 區塊
+    out = host.check_output(f"sudo sshd -T -C user={user},host=client,addr={addr}")
+    return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
+
 @then(parsers.parse("sshd 設定 {key} 應為 {value}"))
-def sshd_option(host, key, value):
-    out = host.check_output("sudo sshd -T")
-    assert f"{key.lower()} {value}" in out
+def sshd_option(sshd, key, value):
+    assert sshd[key.lower()] == value
 ```
+
+驗**實際生效的設定**，不要只比對設定檔文字：sshd 採用先讀到的值，`sshd_config.d/` 的 drop-in 可能蓋掉主檔。只跑 `sshd -T` 也看不到 `Match` 例外，所以主機上每個 `Match` 條件，都要在 Examples 有對應的一列。
 
 黑箱測試時，**不要在 step 裡 mock 被測系統本身**；只替換外部依賴（第三方服務、時間、網路），而且優先用行為真實的 test double（in-memory repo、本機容器），而不是 mock 正在實作的那個方法。
 
@@ -264,10 +306,10 @@ def sshd_option(host, key, value):
 
 ## 完成前檢查
 
-- [ ] 每個 Scenario 都看過紅燈，且失敗原因是「行為未實作」
+- [ ] 每個 Scenario 都看過紅燈，且失敗原因是「行為未實作」；一開始就通過的，已用暫時改壞的方式確認測試抓得到，並已還原
 - [ ] `pytest` 全綠，沒有 skip 掉的情境（除非明確標 `@wip` 並告知使用者）
 - [ ] feature 中用到的 tag 都已在 `markers` 註冊（否則 pytest 會警告）
 - [ ] 沒有未使用的 step definition
 - [ ] 情境文字仍符合使用者確認過的版本
 
-依 `superpowers:verification-before-completion`：回報完成前要貼出實際執行的測試指令與結果。
+回報完成前，要貼出實際執行的測試指令與結果（有安裝 `superpowers:verification-before-completion` 就一併遵循）。
