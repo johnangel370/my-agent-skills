@@ -23,7 +23,7 @@ jobs:
       - run: pip install pytest pytest-bdd
       - run: pytest -q
 
-  # 取出 SKILL.md 裡的範例程式碼來跑，範例壞了就失敗
+  # 取出 SKILL.md 和 references/ 裡的範例程式碼來跑，範例壞了就失敗
   pytest-bdd-skill:
     runs-on: ubuntu-latest
     strategy:

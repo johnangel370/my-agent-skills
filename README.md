@@ -50,14 +50,14 @@ pip install pytest "pytest-bdd>=9"
 pytest -q
 ```
 
-CI 會在每次 push 時跑這個範例，也會取出 `SKILL.md` 裡的範例程式碼來跑（[`tests/test_pytest_bdd_skill.py`](tests/test_pytest_bdd_skill.py)），範例壞掉或 pytest-bdd 改版不相容時就會失敗。在 repo 根目錄自己跑：
+CI 會在每次 push 時跑這個範例，也會取出 `SKILL.md` 和 `references/` 裡的範例程式碼來跑（[`tests/test_pytest_bdd_skill.py`](tests/test_pytest_bdd_skill.py)），範例壞掉或 pytest-bdd 改版不相容時就會失敗。在 repo 根目錄自己跑：
 
 ```bash
 pip install "pytest>=8" "pytest-bdd>=9" pytest-testinfra
 pytest tests -q
 ```
 
-SSH 範例需要準備好的主機，本機預設會跳過，只在 CI 跑。在 `SKILL.md` 新增範例程式碼時，要在這個測試檔登記並補上測試，否則 CI 會失敗。文字規則有沒有同步到 `examples/`，仍要靠人看。
+SSH 範例需要準備好的主機，本機預設會跳過，只在 CI 跑。在這些檔案新增範例程式碼時，要在這個測試檔登記並補上測試，否則 CI 會失敗。文字規則有沒有同步到 `examples/`，仍要靠人看。
 
 ## 目錄結構
 
@@ -65,9 +65,10 @@ SSH 範例需要準備好的主機，本機預設會跳過，只在 CI 跑。在
 agent-skills/
 ├── skills/
 │   └── <skill-name>/
-│       └── SKILL.md        # 每個 skill 一個資料夾
+│       ├── SKILL.md        # 每個 skill 一個資料夾
+│       └── references/     # 選用：特定情況才需要讀的內容
 ├── examples/               # 驗證 skill 寫法的可執行範例
-├── tests/                  # 取出 SKILL.md 裡的範例程式碼來跑
+├── tests/                  # 取出 skill 裡的範例程式碼來跑
 └── .github/workflows/      # CI
 ```
 

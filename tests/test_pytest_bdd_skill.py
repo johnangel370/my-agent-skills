@@ -1,6 +1,6 @@
-"""取出 skills/pytest-bdd/SKILL.md 裡的範例程式碼，組成暫存專案實際執行。
+"""取出 skills/pytest-bdd/ 裡所有 .md（SKILL.md 與 references/）的範例程式碼，組成暫存專案實際執行。
 
-SKILL.md 沒有寫被測的產品碼，所以 Cart 借用 examples/pytest-bdd-cart/src/cart.py。
+skill 沒有寫被測的產品碼，所以 Cart 借用 examples/pytest-bdd-cart/src/cart.py。
 """
 import os
 import re
@@ -14,10 +14,11 @@ from pytest_bdd.exceptions import TokenError
 from pytest_bdd.feature import get_features
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "skills/pytest-bdd/SKILL.md"
+SKILL_DIR = ROOT / "skills/pytest-bdd"
+SKILL_DOCS = sorted(SKILL_DIR.rglob("*.md"))
 EXAMPLE = ROOT / "examples/pytest-bdd-cart"
 
-# 每個範例用一段獨有的文字辨識。SKILL.md 新增範例時，要在這裡登記並補上測試。
+# 每個範例用一段獨有的文字辨識。skill 新增範例時，要在這裡登記並補上測試。
 MARKERS = {
     "pyproject": "[tool.pytest.ini_options]",
     "cart_feature": "Feature: 購物車折扣",
@@ -37,14 +38,15 @@ NOT_CODE = {"", "markdown"}   # 目錄樹、Example Map 等說明用的區塊
 FENCE = re.compile(r"^( *)```(\w*)\n(.*?)^\1```[ ]*$", re.M | re.S)
 BLOCKS = [
     textwrap.dedent(body)
-    for _, lang, body in FENCE.findall(SKILL.read_text(encoding="utf-8"))
+    for doc in SKILL_DOCS
+    for _, lang, body in FENCE.findall(doc.read_text(encoding="utf-8"))
     if lang not in NOT_CODE
 ]
 
 
 def block(name):
     found = [b for b in BLOCKS if MARKERS[name] in b]
-    assert len(found) == 1, f"SKILL.md 裡應該剛好有一個 {name} 範例，實際有 {len(found)} 個"
+    assert len(found) == 1, f"skill 裡應該剛好有一個 {name} 範例，實際有 {len(found)} 個"
     return found[0]
 
 
@@ -76,6 +78,13 @@ def cart_files():
 def test_every_example_is_covered():
     unknown = [b for b in BLOCKS if sum(m in b for m in MARKERS.values()) != 1]
     assert not unknown, "這些範例還沒有測試，請在 MARKERS 登記並補測試：\n\n" + "\n---\n".join(unknown)
+
+
+def test_references_are_linked_from_skill():
+    # SKILL.md 沒提到的檔案，AI 不會知道要讀
+    linked = set(re.findall(r"\]\((references/[^)#]+)\)", (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")))
+    actual = {f.relative_to(SKILL_DIR).as_posix() for f in SKILL_DIR.glob("references/**/*") if f.is_file()}
+    assert linked == actual
 
 
 def test_cart_example(tmp_path):
