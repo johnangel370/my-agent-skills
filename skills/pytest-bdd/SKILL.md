@@ -7,6 +7,8 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 
 用「可執行的 Gherkin 情境」驅動開發：`.feature` 檔**就是**測試，不是另外一份文件。
 
+**這份 skill 要達成的事**：AI 寫程式的速度比人看 code 快，所以由人審核情境，不必逐行看程式。要讓這件事成立，情境要少到看得完，而且每個情境都真的有驗證。
+
 流程分三段：**Discovery → Formulation → Automation**。依任務需要從對應階段開始，已經完成的階段不要重做。
 
 ## 三個階段總覽
@@ -14,7 +16,7 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 | 階段 | 目的 | 輸入 | 產出 | 進入下一段的條件 |
 |---|---|---|---|---|
 | **一、Discovery** | 在寫任何東西之前，先把「系統該怎麼表現」講清楚，找出規則、範例與還沒想到的情況 | 需求描述、issue、spec、口頭說明 | **Example Map**：規則 → 範例 → 未決問題 | 使用者確認規則與範例，未決問題都有答案（或明確延後） |
-| **二、Formulation** | 把確認過的範例寫成業務人員也看得懂、又能被機器執行的規格 | Example Map | `tests/features/*.feature` | 使用者確認 `.feature` 內容 |
+| **二、Formulation** | 把確認過的**重要規則**寫成業務人員也看得懂、又能被機器執行的規格 | Example Map | `tests/features/*.feature` | 使用者確認 `.feature` 內容 |
 | **三、Automation** | 讓規格真的會跑，並用它驅動出實作；每個 Scenario 一輪紅 → 綠 → 重構 | `.feature` | step definitions + 產品程式碼，全部測試通過 | 「完成前檢查」全部打勾 |
 
 為什麼要分段：Discovery 防止**做錯東西**，Formulation 讓需求變成**可驗收的共同語言**，Automation 確保**做對而且有證據**。跳過前兩段直接寫程式，`.feature` 就淪為事後補的文件。
@@ -47,6 +49,7 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 ## 何時用 / 不用
 
 - **用**：使用者看得到的行為、驗收條件、API 契約、CLI 行為、主機或基礎設施的預期狀態（DevOps 驗收）。
+- **放進 `.feature` 的只有「錯了會出事」的規則**，其餘範例用一般 pytest 測，判斷方式見階段一。
 - **不用**：內部演算法、純函式、私有 helper。這些直接寫一般 pytest（有安裝 `superpowers:test-driven-development` 就交給它）。Gherkin 不是用來包 unit test 的。
 
 ## 階段一：Discovery（釐清行為）
@@ -58,7 +61,12 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 
 1. **規則（Rules）**：這個功能有哪幾條業務規則？
 2. **範例（Examples）**：每條規則至少一個正常例、一個邊界例、一個錯誤例。
-3. **未決問題（Questions）**：有不清楚的地方就問使用者（有 AskUserQuestion 工具就用它），**不要自己假設**。
+3. **範例放哪裡**：每個範例標上 `[feature]` 或 `[pytest]`。
+   - `[feature]`：錯了會出事的規則，例如資料遺失、金額算錯、權限或資安漏洞、服務中斷，或使用者指定要親自審核的行為。每條規則留最少、最有代表性的範例。
+   - `[pytest]`：其餘的邊界值、格式、進位等細節。測試一樣要寫，只是不佔用使用者的審核時間。
+   - 臨界點弄錯就會出大事時（例如「滿 30 天才刪除照片」），它本身就是重要規則，標 `[feature]`。
+   - 拿不準時標 `[feature]`，並請使用者決定。
+4. **未決問題（Questions）**：有不清楚的地方就問使用者（有 AskUserQuestion 工具就用它），**不要自己假設**。
 
 需求很模糊時，直接用下面的 Example Map 列出規則草案與未決問題來提問。有安裝 `superpowers:brainstorming` 可以先用它發想；需要正式 spec 且有安裝 `product-management:write-spec` 時，可用它產出 Given/When/Then 驗收條件。這些都是輔助，沒有也能完成本階段。
 
@@ -70,12 +78,13 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 ## Example Map：滿額折扣
 
 ### 規則 1：滿 1000 元打九折
-- 範例：999 元 → 付 999 元（未達門檻）
-- 範例：1000 元 → 付 900 元（剛好達標）
-- 範例：1500 元 → 付 1350 元
+- [feature] 800 元 → 付 800 元（未達門檻）
+- [feature] 1500 元 → 付 1350 元
+- [pytest] 999 元 → 付 999 元（差 1 元）
+- [pytest] 1000 元 → 付 900 元（剛好達標）
 
 ### 規則 2：折扣後金額無條件捨去
-- 範例：1001 元 → 付 900 元（900.9 捨去）
+- [pytest] 1001 元 → 付 900 元（900.9 捨去）
 
 ### 未決問題
 - ❓ 折扣是否和優惠碼併用？
@@ -87,7 +96,7 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 ## 階段二：Formulation（寫 .feature）
 
 **目的**：把確認過的範例，寫成同時給人看（業務可讀）和給機器跑（可執行）的規格。`.feature` 是需求方與開發者之間的共同語言，也是之後的活文件。
-**產出**：`tests/features/*.feature`。原則上 Example Map 的一條規則對應一個 `Rule:`，一個範例對應一個 Scenario 或 Examples 表格的一列。
+**產出**：`tests/features/*.feature`。只寫 Example Map 裡標 `[feature]` 的範例：一條規則對應一個 `Rule:`，一個範例對應一個 Scenario 或 Examples 表格的一列。標 `[pytest]` 的留到階段三寫成一般測試。
 
 ### 目錄慣例
 
@@ -98,6 +107,9 @@ tests/
 ├── step_defs/
 │   ├── conftest.py      # 跨 feature 共用的 steps 與 fixtures
 │   └── test_checkout.py # 一個 feature 對應一個 test 檔
+├── unit/
+│   └── test_checkout_rules.py # 標 [pytest] 的邊界值與細節
+└── conftest.py          # @todo 與漏綁檢查，見階段三
 ```
 
 `pyproject.toml`：
@@ -105,7 +117,7 @@ tests/
 ```toml
 [tool.pytest.ini_options]
 bdd_features_base_dir = "tests/features"
-markers = ["smoke", "wip"]   # feature 裡用到的 @tag 都要在這裡註冊
+markers = ["smoke", "todo"]   # feature 裡用到的 @tag 都要在這裡註冊
 ```
 
 若專案已有自己的目錄結構，沿用既有慣例，不要另起一套。
@@ -137,11 +149,11 @@ Feature: 購物車折扣
 
       Examples:
         | total | pay  |
-        | 999   | 999  |
-        | 1000  | 900  |
+        | 800   | 800  |
+        | 1500  | 1350 |
 ```
 
-**寫完 .feature 後，把情境給使用者確認，再進入 Automation。** 情境就是驗收規格，方向錯了後面全錯。
+**寫完 .feature 後，把情境給使用者確認，再進入 Automation。** 同時用一兩行列出哪些範例改放 pytest，讓使用者能要求移回來。 情境就是驗收規格，方向錯了後面全錯。
 
 ## 階段三：Automation（紅綠循環）
 
@@ -150,6 +162,8 @@ Feature: 購物車折扣
 **節奏**：一個 Scenario 走完「綁定 → 紅 → 綠 → 重構」再換下一個，不要一次寫完所有 step 和實作。
 
 鐵律：**沒看過測試失敗，就不准寫產品程式碼。** 沒看過它失敗，就不知道它是否真的測得到東西。每次只推進一個 Scenario。
+
+**使用者確認後，實作期間不可修改 `.feature`**，包括改文字、刪情境、改 Examples 的數字。發現規格有錯或需要調整時，停下來說明原因並問使用者，同意後才改。唯一例外是情境接好 step 後拿掉它的 `@todo`。
 
 ### 與 superpowers:test-driven-development 的關係
 
@@ -171,6 +185,51 @@ scenarios("checkout.feature")   # 綁定整個 feature 的所有情境
 ```
 
 優先用 `scenarios()`；只有單一情境需要特殊處理（額外 fixture、特殊 marker）時才用 `@scenario("x.feature", "情境名稱")`。
+
+專案第一次使用時，在 `tests/conftest.py` 加上這兩個 hook（已有同名 hook 就合併）。沒有綁定的 `.feature`，pytest 預設**不會有任何提示**，測試照樣全綠：
+
+```python
+# tests/conftest.py
+from pathlib import Path
+
+import pytest
+from pytest_bdd.feature import get_features
+from pytest_bdd.scenario import scenario_wrapper_template_registry
+
+TESTS = Path(__file__).resolve().parent
+
+
+def pytest_bdd_apply_tag(tag, function):
+    if tag == "todo":
+        pytest.mark.skip(reason="@todo：還沒接 step")(function)
+        return True
+    return None   # 其他 tag 照常變成 marker
+
+
+@pytest.hookimpl(tryfirst=True)   # 在 -k / -m 篩選之前檢查
+def pytest_collection_modifyitems(config, items):
+    dirs = [d for d in ((config.invocation_params.dir / a).resolve() for a in config.args) if d.is_dir()]
+    if not all(any(f.is_relative_to(d) for d in dirs) for f in TESTS.rglob("test_*.py")):
+        return   # 只跑部分檔案時不檢查
+    bound = set()
+    for item in items:
+        s = scenario_wrapper_template_registry.get(getattr(item, "obj", None))
+        if s:
+            bound.add((Path(s.feature.filename).resolve(), s.name))
+    missing = [
+        f"{Path(f.filename).name}：{name}"
+        for f in get_features([str(TESTS / "features")])
+        for name in f.scenarios
+        if (Path(f.filename).resolve(), name) not in bound
+    ]
+    if missing:
+        raise pytest.UsageError("沒有綁定測試的情境：\n" + "\n".join(missing))
+```
+
+- 漏綁的情境會讓 pytest 直接失敗；只跑單一檔案時不檢查，所以 CI 要跑整個 `tests/`。
+- 還沒做的情境標 `@todo`，結果會顯示為 skipped。**只加 tag、沒有這個 hook，仍會因為缺 step 而失敗。** 不可為了變綠而把已確認的情境標成 `@todo`。
+- 這段需要 pytest-bdd 9 以上。8.x 沒有 `scenario_wrapper_template_registry`，拿掉那行 import，改用 `s = getattr(getattr(item, "obj", None), "__scenario__", None)`。
+- feature 檔不在 `tests/features`，或測試檔不叫 `test_*.py` 時，要改對應的路徑。
 
 ### 2. 紅：先確認失敗的原因正確
 
@@ -202,6 +261,18 @@ def check_payable(payable, pay):
 
 重點：
 
+- **`Then` 必須驗證情境寫的那個結果**，而且做錯時一定會失敗。不可寫 `assert True`、`assert result is not None`、只檢查「沒有丟例外」，也不可把 assert 包在 `if` 或 `try/except` 裡讓它可能跳過：
+  ```python
+  # ❌ 照片全被刪光也會過
+  @then("本機照片仍然存在")
+  def photos_kept(result):
+      assert result is not None
+
+  # ✅ 直接檢查結果
+  @then("本機照片仍然存在")
+  def photos_kept(photo_dir):
+      assert (photo_dir / "a.jpg").read_bytes() == b"photo-a"
+  ```
 - **狀態用 `target_fixture` 在 step 之間傳遞**，不要用全域變數或自製 context dict。
 - Scenario Outline 的 `<param>` 用 `parsers.parse("... {name:d} ...")` 接，型別在 parser 裡轉（`:d` int、`:f` float、預設字串）。
 - 字串參數含引號時用 `parsers.parse('使用優惠碼 "{code}"')`。
@@ -217,11 +288,24 @@ def check_payable(payable, pay):
 - **Doc String**：step 函式加 `docstring` 參數。
 - `datatable`、`docstring` 是保留字，不能當 parser 的參數名。
 - 兩個以上 feature 會用到的 step 放 `conftest.py`；只有一個 feature 用的留在該 test 檔。
-- `@tag` 會變成 pytest marker：`pytest -m smoke`、`pytest -m "not wip"`。
+- `@tag` 會變成 pytest marker：`pytest -m smoke`、`pytest -m "not smoke"`。
 
 ### 4. 綠：最小實作
 
 只寫讓目前情境通過的最少產品程式碼。跑全部測試確認沒有弄壞別的情境。
+
+**高風險情境要再驗一次**：凡是涉及刪除、搬移、覆寫資料的情境，綠燈後暫時改壞產品碼（例如拿掉「NAS 有沒有掛載」的檢查），重跑並確認失敗的是 **`Then` 的 assert**，不是 Given／When 或 import 錯誤，然後還原並重跑到全綠。改壞後仍然通過，代表 `Then` 是假的，要重寫。這類測試一律用 `tmp_path` 之類的暫存資料，不可碰真實檔案。
+
+標 `[pytest]` 的範例也在這一步補上，同樣先紅後綠：
+
+```python
+# tests/unit/test_checkout_rules.py
+@pytest.mark.parametrize("total, pay", [(999, 999), (1000, 900), (1001, 900)])
+def test_discount_boundaries(total, pay):
+    cart = Cart()
+    cart.add(total)
+    assert cart.checkout() == pay
+```
 
 ### 5. 重構
 
@@ -318,15 +402,36 @@ def matches_are_covered(host, datatable):
 | 一個 Scenario 有多個 When、驗多件事 | 拆成多個 Scenario |
 | Then 驗內部變數或 private 屬性 | 驗可觀察的輸出 |
 | 為了讓測試過而改 .feature | 情境是規格；要改先跟使用者確認 |
-| 先寫產品碼再補情境 | 刪掉產品碼，從紅燈重來 |
+| 這次任務中，先寫了產品碼才補情境 | 只撤回**自己這次新寫、使用者還沒確認過**的產品碼，從紅燈重來。既有程式碼不可刪，改走「既有程式碼要補 BDD 覆蓋」的流程 |
+| `Then` 永遠會過（`assert True`、`is not None`） | 驗證情境寫的那個結果，再改壞一次確認會紅 |
+| 把所有邊界值都塞進 `.feature` | 只留錯了會出事的，其餘用一般 pytest |
 | 用全域 dict 在 step 間傳狀態 | `target_fixture` |
 
 ## 完成前檢查
 
 - [ ] 每個 Scenario 都看過紅燈，且失敗原因是「行為未實作」；一開始就通過的，已用暫時改壞的方式確認測試抓得到，並已還原
-- [ ] `pytest` 全綠，沒有 skip 掉的情境（除非明確標 `@wip` 並告知使用者）
+- [ ] 跑整個 `tests/` 全綠，沒有漏綁的情境，也沒有 skip 掉的情境（除非明確標 `@todo` 並告知使用者）
+- [ ] 每個 `Then` 都驗證了情境寫的結果；刪除、搬移、覆寫類的已改壞確認會紅，並已還原
+- [ ] Example Map 標 `[pytest]` 的範例都有對應的一般測試
 - [ ] feature 中用到的 tag 都已在 `markers` 註冊（否則 pytest 會警告）
 - [ ] 沒有未使用的 step definition
-- [ ] 情境文字仍符合使用者確認過的版本
+- [ ] 情境文字仍符合使用者確認過的版本（用 `git diff` 和 `git status` 檢查 `.feature`，未追蹤的新檔不會出現在 `git diff`）
 
-回報完成前，要貼出實際執行的測試指令與結果（有安裝 `superpowers:verification-before-completion` 就一併遵循）。
+## 回報格式
+
+讓使用者只看這份回報就能驗收，依這個順序寫：
+
+1. **情境變動**：分成新增、修改、刪除三類，列出情境名稱；修改的要寫出前後差異。某一類沒有就寫「無」。修改和刪除要註明使用者何時同意的。
+2. **高風險的 `Then`**：貼出刪除、搬移、覆寫類情境的 `Then` step 完整程式碼，並說明怎麼改壞、哪個 assert 失敗了。沒有這類情境就寫「無」。
+3. **還沒做的**：標 `@todo` 的情境與原因。
+4. **測試結果**：實際執行的指令與輸出摘要，以及改放一般 pytest 的範例。
+
+有安裝 `superpowers:verification-before-completion` 就一併遵循。
+
+## 選用：交給 CI 把關
+
+專案有 CI 時可以建議使用者加上，不要自行更改 CI 或 repo 設定：
+
+- 每個 PR 跑整個 `tests/`，漏綁或缺 step 就擋下。
+- 用 CODEOWNERS 搭配 branch protection，讓 `.feature` 的變動必須由指定的人核准。
+- 對刪除、搬移、覆寫資料的模組跑 mutation testing（例如 `mutmut`），自動找出改壞了也不會紅的測試。
