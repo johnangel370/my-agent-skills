@@ -57,7 +57,7 @@ pip install "pytest>=8" "pytest-bdd>=9" pytest-testinfra
 pytest tests -q
 ```
 
-SSH 範例需要準備好的主機，本機預設會跳過，只在 CI 跑。在這些檔案新增範例程式碼時，要在這個測試檔登記並補上測試，否則 CI 會失敗。文字規則有沒有同步到 `examples/`，仍要靠人看。
+SSH 範例需要準備好的主機，本機預設會跳過，只在 CI 跑。新增範例程式碼時要登記並補測試，見[擴充 `pytest-bdd` skill](#擴充-pytest-bdd-skill)。文字規則有沒有同步到 `examples/`，仍要靠人看。
 
 ## 目錄結構
 
@@ -73,6 +73,23 @@ agent-skills/
 ```
 
 新增 skill 時，在 `skills/` 底下建立同名資料夾，並在上方表格補上一列。
+
+## 擴充 `pytest-bdd` skill
+
+先分清楚要加的是「做法」還是「情境」，再決定放哪裡：
+
+| 內容 | 放哪裡 | 例子 |
+|---|---|---|
+| 每次用 BDD 都要遵守的規則 | `SKILL.md` | 先審情境才寫程式 |
+| 只有某類驗收才需要，而且會跨專案重複用的**做法** | `references/` | 怎麼驗收主機、網頁 UI、Grafana dashboard |
+| 某個專案自己的**情境** | 那個專案的 `.feature` | NAS 沒掛載時不可刪除照片 |
+
+情境再特殊，只要是單一專案的規則，就放在那個專案裡，不要放進 skill。同一種做法真的用到第二次，再整理成 `references/`，不用先寫起來放。
+
+新增 `references/` 檔案時：
+
+1. **在 `SKILL.md` 用連結寫一句什麼時候要讀它**，例如「驗收網頁 UI 時，先讀 `[references/web-ui.md](references/web-ui.md)`」。沒有連結，AI 不會知道有這個檔案，CI 也會失敗。
+2. **裡面有範例程式碼時，在 [`tests/test_pytest_bdd_skill.py`](tests/test_pytest_bdd_skill.py) 的 `MARKERS` 登記並補上測試**，否則 CI 會失敗。在 `SKILL.md` 新增範例程式碼時也一樣。
 
 ## License
 
