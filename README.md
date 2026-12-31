@@ -41,7 +41,7 @@ cp -r /tmp/my-agent-skills/skills/pytest-bdd .claude/skills/
 
 - `tests/features/cart.feature`：只放重要規則，給人審核。
 - `tests/unit/test_cart_rules.py`：999、1000、1001 元等邊界值，用一般 pytest 測。
-- `tests/conftest.py`：有情境沒綁定測試時讓 pytest 失敗，並支援用 `@todo` 標記還沒做的情境（需要 pytest-bdd 9 以上）。
+- `tests/conftest.py`：有情境沒綁定測試時讓 pytest 失敗，並支援用 `@todo` 標記還沒做的情境、用 `LEGACY_UNBOUND` 逐步導入既有的 `.feature`（需要 pytest-bdd 9 以上）。
 - `src/cart.py`：被測試的購物車程式。
 
 ```bash
