@@ -4,6 +4,7 @@ skill 沒有寫被測的產品碼，所以 Cart 借用 examples/pytest-bdd-cart/
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -29,6 +30,7 @@ MARKERS = {
     "photo_steps": "def photos_kept(",
     "datatable_step": "def add_items(",
     "cart_unit": "def test_discount_boundaries(",
+    "fresh_cache": "PYTHONPYCACHEPREFIX=",
     "ssh_feature": "Feature: SSH 強化",
     "ssh_conftest": "# tests/step_defs/conftest.py",
     "ssh_steps": "def hardened_host(",
@@ -198,6 +200,32 @@ def test_then_example(tmp_path, kind, photos_deleted, passes):
     code, out = run_pytest(tmp_path)
     assert code == (0 if passes else 1), out
     assert ("1 passed" if passes else "FileNotFoundError") in out, out
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="範例是 bash 指令")
+def test_fresh_cache_example(tmp_path):
+    product = tmp_path / "rule.py"
+
+    def write(limit):
+        product.write_text(f"LIMIT = {limit}\n", encoding="utf-8")
+        os.utime(product, (1_700_000_000, 1_700_000_000))   # 模擬同一秒內改檔，檔案大小也相同
+
+    def run(command):
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+        env["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), env["PATH"]])
+        env["PYTHONPATH"] = str(tmp_path)
+        return subprocess.run(["bash", "-c", command], cwd=tmp_path, env=env, capture_output=True).returncode
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_rule.py").write_text(
+        "from rule import LIMIT\n\n\ndef test_limit():\n    assert LIMIT == 5\n", encoding="utf-8")
+    write(5)
+    assert run("pytest tests -q") == 0
+    write(4)
+    assert run("pytest tests -q") == 0, "舊快取的問題已不存在，skill 的說明可以拿掉"
+    assert run(block("fresh_cache")) == 1   # 改壞後要抓得到
+    write(5)
+    assert run(block("fresh_cache")) == 0   # 還原後要通過
 
 
 def test_example_conftest_matches_skill():
