@@ -1,3 +1,5 @@
 [tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
 bdd_features_base_dir = "tests/features"
-markers = ["smoke", "wip"]
+markers = ["smoke", "todo"]   # feature 裡用到的 @tag 都要在這裡註冊

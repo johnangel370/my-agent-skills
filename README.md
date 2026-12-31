@@ -39,9 +39,14 @@ cp -r /tmp/my-agent-skills/skills/pytest-bdd .claude/skills/
 
 [`examples/pytest-bdd-cart`](examples/pytest-bdd-cart) 是一個依照 `pytest-bdd` skill 寫法完成、可以直接執行的範例，用到的功能有 `Rule`、`Background`、`Scenario Outline`、Data Table、tag marker，情境以中文撰寫。
 
+- `tests/features/cart.feature`：只放重要規則，給人審核。
+- `tests/unit/test_cart_rules.py`：999、1000、1001 元等邊界值，用一般 pytest 測。
+- `tests/conftest.py`：有情境沒綁定測試時讓 pytest 失敗，並支援用 `@todo` 標記還沒做的情境（需要 pytest-bdd 9 以上）。
+- `src/cart.py`：被測試的購物車程式。
+
 ```bash
 cd examples/pytest-bdd-cart
-pip install pytest pytest-bdd
+pip install pytest "pytest-bdd>=9"
 pytest -q
 ```
 
