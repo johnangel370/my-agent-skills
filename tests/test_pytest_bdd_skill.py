@@ -10,6 +10,8 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from pytest_bdd.exceptions import TokenError
+from pytest_bdd.feature import get_features
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills/pytest-bdd/SKILL.md"
@@ -19,6 +21,7 @@ EXAMPLE = ROOT / "examples/pytest-bdd-cart"
 MARKERS = {
     "pyproject": "[tool.pytest.ini_options]",
     "cart_feature": "Feature: 購物車折扣",
+    "zh_feature": "# language: zh-TW",
     "cart_bind": 'scenarios("checkout.feature")',
     "root_conftest": "# tests/conftest.py",
     "cart_steps": "def check_payable(",
@@ -96,6 +99,47 @@ def test_todo_scenario_is_skipped(tmp_path):
     make_project(tmp_path, files)
     code, out = run_pytest(tmp_path)
     assert code == 0 and "5 passed, 1 skipped" in out and "@todo：還沒接 step" in out, out
+
+
+def test_legacy_unbound_feature_is_listed_but_new_ones_still_fail(tmp_path):
+    conftest = block("root_conftest")
+    listed = conftest.replace("LEGACY_UNBOUND = set()", 'LEGACY_UNBOUND = {"old/refund.feature"}')
+    assert listed != conftest
+    files = {
+        **cart_files(),
+        "tests/conftest.py": listed,
+        "tests/features/old/refund.feature": "Feature: 退款\n  Scenario: 全額退款\n    Given 一筆訂單\n",
+    }
+    make_project(tmp_path, files)
+    code, out = run_pytest(tmp_path)
+    assert code == 0 and "5 passed" in out and "old/refund.feature：全額退款" in out, out
+
+    make_project(tmp_path, {
+        **files, "tests/features/new.feature": "Feature: 新功能\n  Scenario: 新情境\n    Given 一筆訂單\n",
+    })
+    code, out = run_pytest(tmp_path)
+    assert code == pytest.ExitCode.USAGE_ERROR and "new.feature：新情境" in out, out
+    assert "全額退款" not in out, out
+
+
+def zh_scenario_rules(folder, text):
+    folder.mkdir()   # 每次用新資料夾，pytest-bdd 會依路徑快取
+    (folder / "photo.feature").write_text(text, encoding="utf-8")
+    (feature,) = get_features([str(folder)])
+    return [s.rule.name if s.rule else None for s in feature.scenarios.values()]
+
+
+def test_zh_feature_keeps_rule_in_english(tmp_path):
+    text = block("zh_feature")
+    assert zh_scenario_rules(tmp_path / "ok", text) == ["備份成功前，不可以刪除本機照片"]
+
+    # 緊接在「功能:」後面：不報錯，但規則不見了
+    translated = text.replace("Rule:", "規則:")
+    assert zh_scenario_rules(tmp_path / "lost", translated) == [None]
+
+    # 前面有背景：解析失敗
+    with pytest.raises(TokenError):
+        zh_scenario_rules(tmp_path / "error", translated.replace("  規則:", "  背景:\n    假設 一張本機照片\n  規則:"))
 
 
 def test_datatable_example(tmp_path):

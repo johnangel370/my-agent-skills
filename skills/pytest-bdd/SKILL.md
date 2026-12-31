@@ -46,6 +46,8 @@ description: "Python BDD with pytest-bdd: Discovery, Gherkin .feature files, ste
 
 階段一、二結束時，**把產出（Example Map／`.feature`）給使用者看，等確認後才進下一段**。使用者明確說「不用確認、直接做完」時才連續執行，並在最後一起回報各階段的產出。
 
+**小範圍的工作可以合併成一次確認**：規則不超過兩三條、`[feature]` 情境大約 8 個以內時，把 Example Map 和 `.feature` 草稿放在同一份文件給使用者看。未決問題會改變規則本身時不要合併，先問清楚。不論分幾次，使用者確認情境之前都不寫 step 和產品程式碼。
+
 ## 何時用 / 不用
 
 - **用**：使用者看得到的行為、驗收條件、API 契約、CLI 行為、主機或基礎設施的預期狀態（DevOps 驗收）。
@@ -122,6 +124,11 @@ markers = ["smoke", "todo"]   # feature 裡用到的 @tag 都要在這裡註冊
 
 若專案已有自己的目錄結構，沿用既有慣例，不要另起一套。
 
+**動手前先查專案現有的 BDD 做法**：搜尋 `markers`、`pytest_bdd_apply_tag`、`pytest_collection_modifyitems` 和 `.feature` 裡的 `@tag`，並確認現有檢查實際涵蓋哪些目錄。
+
+- 已有漏綁檢查就沿用，不要再加一套。它沒涵蓋這次的目錄時，告訴使用者。
+- 同名標籤的意思可能不同。例如本 skill 的 `@todo` 是「還沒接 step，跳過」，有些專案的 `@todo` 是「目前會失敗，修好要拿掉」（strict xfail）。以專案的意思為準，本 skill 需要的標籤改用別的名字，例如 `@unbound`，hook 也一起改。
+
 ### 寫法規則
 
 - **宣告式，不是命令式**：寫「做什麼」，不寫「怎麼點」。
@@ -132,6 +139,16 @@ markers = ["smoke", "todo"]   # feature 裡用到的 @tag 都要在這裡註冊
 - 用 `Rule:` 把情境依業務規則分組；共同前置條件放 `Background:`。
 - 只差資料的多個情境 → 用 `Scenario Outline` + `Examples`。
 - 語言跟著專案與使用者走（中文情境完全可行，pytest-bdd 支援 Unicode step 與測試名稱）。
+- 用 `# language: zh-TW` 寫中文關鍵字時，**`Rule:` 要保留英文**，它沒有中文版。寫成「規則:」時，有的位置會解析失敗；緊接在「功能:」後面時不會報錯，只會被當成說明文字，情境就失去規則分組。冒號後面的規則內容可以寫中文：
+  ```gherkin
+  # language: zh-TW
+  功能: 照片備份
+    Rule: 備份成功前，不可以刪除本機照片
+      場景: 備份失敗時保留照片
+        假設 一張本機照片
+        當 備份失敗
+        那麼 本機照片仍然存在
+  ```
 
 範例：
 
@@ -153,7 +170,9 @@ Feature: 購物車折扣
         | 1500  | 1350 |
 ```
 
-**寫完 .feature 後，把情境給使用者確認，再進入 Automation。** 同時用一兩行列出哪些範例改放 pytest，讓使用者能要求移回來。 情境就是驗收規格，方向錯了後面全錯。
+**寫完 .feature 後，把情境給使用者確認，再進入 Automation。** 同時用一兩行列出哪些範例改放 pytest，讓使用者能要求移回來。情境就是驗收規格，方向錯了後面全錯。
+
+**新情境要取代、合併或搬移既有情境時，逐句比對舊情境的每個 Given 和 Then**，列出新版少了哪些句子，以及各自的去處：留在新情境、改放 pytest，或刪除。跟草稿一起給使用者確認，不要只寫「由新情境取代」，否則舊規則會在沒人發現的情況下消失。
 
 ## 階段三：Automation（紅綠循環）
 
@@ -197,6 +216,9 @@ from pytest_bdd.feature import get_features
 from pytest_bdd.scenario import scenario_wrapper_template_registry
 
 TESTS = Path(__file__).resolve().parent
+# 導入前就有、還沒接 step 的 .feature（相對於 features/ 的路徑）。只能減少，不能新增
+LEGACY_UNBOUND = set()
+LEGACY_KEY = pytest.StashKey()
 
 
 def pytest_bdd_apply_tag(tag, function):
@@ -216,16 +238,27 @@ def pytest_collection_modifyitems(config, items):
         s = scenario_wrapper_template_registry.get(getattr(item, "obj", None))
         if s:
             bound.add((Path(s.feature.filename).resolve(), s.name))
-    missing = [
-        f"{Path(f.filename).name}：{name}"
-        for f in get_features([str(TESTS / "features")])
-        for name in f.scenarios
-        if (Path(f.filename).resolve(), name) not in bound
-    ]
+    missing, legacy = [], []
+    for f in get_features([str(TESTS / "features")]):
+        path = Path(f.filename).resolve()
+        rel = path.relative_to(TESTS / "features").as_posix()
+        for name in f.scenarios:
+            if (path, name) not in bound:
+                (legacy if rel in LEGACY_UNBOUND else missing).append(f"{rel}：{name}")
     if missing:
         raise pytest.UsageError("沒有綁定測試的情境：\n" + "\n".join(missing))
+    config.stash[LEGACY_KEY] = legacy
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    legacy = config.stash.get(LEGACY_KEY, [])
+    if legacy:
+        terminalreporter.section(f"舊檔還沒接 step 的情境：{len(legacy)} 個")
+        for line in legacy:
+            terminalreporter.write_line(line)
 ```
 
+- **專案已有一批沒接 step 的 `.feature` 時**，把那些檔案的路徑填進 `LEGACY_UNBOUND`，例如 `{"01_login.feature"}`。它們只會列在測試結果最後，不會讓測試失敗；沒列進去的檔案照樣嚴格檢查。接好一個檔就從清單拿掉。不可把新檔加進去。回報時要告訴使用者還剩哪些檔。
 - 漏綁的情境會讓 pytest 直接失敗；只跑單一檔案時不檢查，所以 CI 要跑整個 `tests/`。
 - 還沒做的情境標 `@todo`，結果會顯示為 skipped。**只加 tag、沒有這個 hook，仍會因為缺 step 而失敗。** 不可為了變綠而把已確認的情境標成 `@todo`。
 - 這段需要 pytest-bdd 9 以上。8.x 沒有 `scenario_wrapper_template_registry`，拿掉那行 import，改用 `s = getattr(getattr(item, "obj", None), "__scenario__", None)`。
@@ -294,7 +327,12 @@ def check_payable(payable, pay):
 
 只寫讓目前情境通過的最少產品程式碼。跑全部測試確認沒有弄壞別的情境。
 
-**高風險情境要再驗一次**：凡是涉及刪除、搬移、覆寫資料的情境，綠燈後暫時改壞產品碼（例如拿掉「NAS 有沒有掛載」的檢查），重跑並確認失敗的是 **`Then` 的 assert**，不是 Given／When 或 import 錯誤，然後還原並重跑到全綠。改壞後仍然通過，代表 `Then` 是假的，要重寫。這類測試一律用 `tmp_path` 之類的暫存資料，不可碰真實檔案。
+**高風險情境要再驗一次**：凡是涉及刪除、搬移、覆寫資料的情境，綠燈後暫時改壞產品碼（例如拿掉「NAS 有沒有掛載」的檢查），重跑並確認失敗的是 **`Then` 的 assert**，不是 Given／When 或 import 錯誤，然後還原並重跑到全綠。改壞後仍然通過時，先查是不是還有另一道防護擋著：
+
+- **有另一道防護**（例如開始前檢查一次、每次刪除前再檢查一次）：把所有防護一起拿掉，確認情境會紅。再逐一只拿掉一道，確認各有一個測試會紅；沒有的話，補一般 pytest。
+- **沒有其他防護**：代表 `Then` 是假的，要重寫。
+
+這類測試一律用 `tmp_path` 之類的暫存資料，不可碰真實檔案。
 
 標 `[pytest]` 的範例也在這一步補上，同樣先紅後綠：
 
@@ -411,19 +449,20 @@ def matches_are_covered(host, datatable):
 
 - [ ] 每個 Scenario 都看過紅燈，且失敗原因是「行為未實作」；一開始就通過的，已用暫時改壞的方式確認測試抓得到，並已還原
 - [ ] 跑整個 `tests/` 全綠，沒有漏綁的情境，也沒有 skip 掉的情境（除非明確標 `@todo` 並告知使用者）
-- [ ] 每個 `Then` 都驗證了情境寫的結果；刪除、搬移、覆寫類的已改壞確認會紅，並已還原
+- [ ] 每個 `Then` 都驗證了情境寫的結果；刪除、搬移、覆寫類的已改壞確認會紅，並已還原；有多道防護的，每一道都有測試守著
 - [ ] Example Map 標 `[pytest]` 的範例都有對應的一般測試
 - [ ] feature 中用到的 tag 都已在 `markers` 註冊（否則 pytest 會警告）
 - [ ] 沒有未使用的 step definition
+- [ ] 取代或搬移既有情境時，舊情境的每一句都有去處，並已告知使用者
 - [ ] 情境文字仍符合使用者確認過的版本（用 `git diff` 和 `git status` 檢查 `.feature`，未追蹤的新檔不會出現在 `git diff`）
 
 ## 回報格式
 
 讓使用者只看這份回報就能驗收，依這個順序寫：
 
-1. **情境變動**：分成新增、修改、刪除三類，列出情境名稱；修改的要寫出前後差異。某一類沒有就寫「無」。修改和刪除要註明使用者何時同意的。
+1. **情境變動**：分成新增、修改、刪除三類，列出情境名稱；修改的要寫出前後差異。某一類沒有就寫「無」。修改和刪除要註明使用者何時同意的。被取代的情境，要列出新版少了哪些句子、改放到哪裡。
 2. **高風險的 `Then`**：貼出刪除、搬移、覆寫類情境的 `Then` step 完整程式碼，並說明怎麼改壞、哪個 assert 失敗了。沒有這類情境就寫「無」。
-3. **還沒做的**：標 `@todo` 的情境與原因。
+3. **還沒做的**：標 `@todo` 的情境與原因，以及 `LEGACY_UNBOUND` 還剩哪些檔。
 4. **測試結果**：實際執行的指令與輸出摘要，以及改放一般 pytest 的範例。
 
 有安裝 `superpowers:verification-before-completion` 就一併遵循。
