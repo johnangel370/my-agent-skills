@@ -22,3 +22,31 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install pytest pytest-bdd
       - run: pytest -q
+
+  # 取出 SKILL.md 裡的範例程式碼來跑，範例壞了就失敗
+  pytest-bdd-skill:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install "pytest>=8" "pytest-bdd>=9" pytest-testinfra
+      - name: 準備 SSH 範例要驗收的主機（就是這台 runner）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openssh-server
+          sudo mkdir -p /run/sshd
+          sudo tee /etc/ssh/sshd_config.d/00-hardening.conf <<'CONF'
+          PermitRootLogin no
+          PasswordAuthentication no
+          Match Address 10.20.0.0/16
+              X11Forwarding no
+          CONF
+          sudo sshd -t
+      - run: pytest tests -q -rs
+        env:
+          SKILL_SSH_TEST: "1"
