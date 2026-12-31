@@ -10,7 +10,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from pytest_bdd.exceptions import FeatureError
+from pytest_bdd.exceptions import TokenError
 from pytest_bdd.feature import get_features
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,7 +138,7 @@ def test_zh_feature_keeps_rule_in_english(tmp_path):
     assert zh_scenario_rules(tmp_path / "lost", translated) == [None]
 
     # 前面有背景：解析失敗
-    with pytest.raises(FeatureError):
+    with pytest.raises(TokenError):
         zh_scenario_rules(tmp_path / "error", translated.replace("  規則:", "  背景:\n    假設 一張本機照片\n  規則:"))
 
 
